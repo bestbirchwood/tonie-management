@@ -15,6 +15,7 @@ Ordner (im Container /hoerspiele):
   python3 tonie_management.py --jetzt NAME   -> sofort die nächste Folge auf den Tonie NAME spielen
   python3 tonie_management.py --liste        -> Pläne anzeigen
   python3 tonie_management.py --tonies       -> Kreativ-Tonies im Konto anzeigen
+  python3 tonie_management.py --version      -> Version anzeigen
 """
 import copy
 import datetime as dt
@@ -27,6 +28,9 @@ import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
+
+VERSION = "1.1.0"
+MAX_BODY = 64 * 1024
 
 ROOT = os.environ.get("HOERSPIEL_DIR", "/hoerspiele")
 ANZEIGE = os.environ.get("ORDNER_ANZEIGE", ROOT)          # Pfad, wie er auf dem Gastrechner heißt (nur zur Anzeige)
@@ -460,6 +464,12 @@ class Web(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(b)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+                         "img-src 'self' https: data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         self.end_headers()
         self.wfile.write(b)
 
@@ -472,8 +482,22 @@ class Web(BaseHTTPRequestHandler):
             return self.send(200, json.dumps(zustand(tid), ensure_ascii=False))
         self.send(404, "{}")
 
+    def fremd(self):
+        """Schutz gegen fremde Webseiten (CSRF): Änderungen nur als JSON und nur von der eigenen Adresse."""
+        if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+            return True
+        origin = self.headers.get("Origin")
+        return bool(origin) and urlparse(origin).netloc.lower() != (self.headers.get("Host") or "").lower()
+
     def do_POST(self):
-        n = int(self.headers.get("Content-Length") or 0)
+        if self.fremd():
+            return self.send(403, json.dumps({"error": "Anfrage abgelehnt."}, ensure_ascii=False))
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if not 0 <= n <= MAX_BODY:
+            return self.send(413, json.dumps({"error": "Anfrage zu groß."}, ensure_ascii=False))
         try:
             b = json.loads(self.rfile.read(n) or b"{}")
         except ValueError:
@@ -749,9 +773,12 @@ if __name__ == "__main__":
         except Exception as e:  # noqa
             print(f"(Tonie-Cloud nicht erreichbar: {e})")
         zeige_liste()
+    elif arg == "--version":
+        print(VERSION)
     elif arg == "--tonies":
         for t in api().get_all_creative_tonies():
             print(f" • {feld(t, 'name')}")
     else:
+        log(f"Tonie Management {VERSION}")
         threading.Thread(target=planer, daemon=True).start()
         ThreadingHTTPServer(("0.0.0.0", PORT), Web).serve_forever()
