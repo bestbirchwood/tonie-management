@@ -64,21 +64,35 @@ Unterstützte Formate: MP3, M4A, M4B, AAC, OGG, OPUS, WAV, FLAC (umgewandelt wir
 ## Installation
 
 ```bash
-git clone https://github.com/bestbirchwood/tonie-management.git
-cd tonie-management
-./install.sh
+mkdir tonie-management && cd tonie-management
+curl -fsSLO https://raw.githubusercontent.com/bestbirchwood/tonie-management/main/install.sh
+bash install.sh
 ```
 
-Das Skript fragt einmal nach:
+Das Skript holt `docker-compose.yml` und `.env.example` von GitHub und fragt einmal nach:
 
 1. **E-Mail und Passwort** deines tonies-Kontos – sie landen nur lokal in der Datei `.env` (Rechte 600)
 2. **Hörspiel-Ordner** – z. B. `/srv/hoerspiele` oder ein Ordner auf deinem NAS
 3. **Standard-Uhrzeit** – z. B. `17:30`
 
-Danach baut es den Container, startet ihn, listet deine Kreativ-Tonies und legt für jeden einen gleichnamigen Ordner an.
+Danach lädt es das fertige Abbild `ghcr.io/bestbirchwood/tonie-management:1` (für Raspberry Pi und PC), startet es,
+listet deine Kreativ-Tonies und legt für jeden einen gleichnamigen Ordner an.
 Am Ende steht die Adresse der Weboberfläche, z. B. `http://192.168.1.20:8095`.
 
-**Ohne Skript:** `.env.example` nach `.env` kopieren, ausfüllen, dann `docker compose up -d --build`.
+**Ohne Skript:** `docker-compose.yml` und `.env.example` herunterladen, `.env.example` nach `.env` kopieren, ausfüllen,
+dann `docker compose up -d`. Ein geklontes Repo funktioniert genauso: `git clone …`, `cd tonie-management`, `bash install.sh`.
+
+## Aktualisieren
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+Einstellungen (`.env`) und Pläne (`data/`) bleiben erhalten. Das Abbild-Tag `:1` bekommt jede neue 1.x-Version,
+aber nie eine mit Brüchen. Wer ohnehin nachts `docker compose pull` laufen lässt, muss nichts weiter tun.
+
+**Umstieg von 1.0:** Ältere Installationen haben das Abbild selbst gebaut. Einmal im alten Ordner
+`git pull && bash install.sh` ausführen. Ab dann kommen Updates fertig von GitHub, `.env` und `data/` bleiben.
 
 ## Erste Schritte
 
@@ -93,7 +107,7 @@ Tipp: Lege die Weboberfläche als Lesezeichen auf dem Handy-Homescreen ab.
 
 **Ein Tonie bekommt keinen Ordner / „Name doppelt“.**
 Haben zwei Kreativ-Tonies denselben Namen (ab Werk oft „Kreativ-Tonie“), ordnet Tonie Management keinen Ordner automatisch zu.
-Benenne sie in der tonies-App unterschiedlich und drücke „↻ Tonies abrufen“ (bzw. `./install.sh` erneut, damit die Ordner angelegt werden).
+Benenne sie in der tonies-App unterschiedlich und drücke „↻ Tonies abrufen“ (bzw. `bash install.sh` erneut, damit die Ordner angelegt werden).
 
 **Ich habe einen Tonie umbenannt.**
 Tonies werden an ihrer festen ID erkannt, Plan und Einstellungen bleiben. Liegen im bisherigen Ordner schon Folgen, behält der Tonie
@@ -115,8 +129,6 @@ docker exec tonie-management python3 tonie_management.py --tonies         # Krea
 docker logs -f tonie-management                                      # Protokoll
 ```
 
-**Aktualisieren:** `git pull && ./install.sh` – Einstellungen und Pläne bleiben erhalten.
-
 **Deinstallieren:** `docker compose down`, danach den Projektordner löschen (die Hörspiele bleiben, wo sie sind).
 
 ## Sicherheit & Datenschutz
@@ -126,6 +138,7 @@ docker logs -f tonie-management                                      # Protokoll
   Für Zugriff von unterwegs ein VPN nutzen (z. B. das der FRITZ!Box, WireGuard oder Tailscale).
 - Tonie Management spricht nur mit der tonies-Cloud (über tonie-api). Es sendet keine Nutzungsdaten irgendwohin.
 - Der Hörspiel-Ordner wird nur lesend eingebunden; Tonie Management verändert oder löscht dort nichts.
+- Die Weboberfläche nimmt Änderungen nur von sich selbst an. Andere Webseiten, die du im selben Browser offen hast, können nichts umstellen.
 - Gespeichert wird nur `data/stand.json` (Pläne, Verlauf, zuletzt abgerufener Tonie-Inhalt) und `data/dauer.json` (Laufzeiten-Cache).
 
 ## Einstellungen (`.env`)
@@ -144,12 +157,19 @@ docker logs -f tonie-management                                      # Protokoll
 
 ```
 app/tonie_management.py   Dienst: Zeitplan, Upload, Weboberfläche (eine Datei, nur Standardbibliothek + 2 Pakete)
-Dockerfile           Container auf Basis von python:3.12-slim
-docker-compose.yml   Start, Ordner-Einbindung, Port
-install.sh           Einrichtung/Aktualisierung
-.env.example         Vorlage für die Einstellungen
-THIRD_PARTY.md       Verwendete Bibliotheken und ihre Lizenzen
+Dockerfile                Container auf Basis von python:3.12-slim
+docker-compose.yml        Start mit dem fertigen Abbild von GitHub, Ordner-Einbindung, Port
+docker-compose.dev.yml    Zum Entwickeln: baut aus dem lokalen Code
+install.sh                Einrichtung und Aktualisierung
+tests/test_web.py         Schnelltest der Weboberfläche, läuft bei jedem Push
+.github/workflows/        Tests und das Docker-Abbild (amd64 und arm64) auf ghcr.io
+.env.example              Vorlage für die Einstellungen
+THIRD_PARTY.md            Verwendete Bibliotheken und ihre Lizenzen
 ```
+
+**Neue Version veröffentlichen:** Änderungen nach `main` pushen, in `CHANGELOG.md` und `VERSION` in
+`app/tonie_management.py` die Nummer erhöhen, dann auf GitHub ein Release mit dem Tag `v1.x.y` anlegen.
+GitHub baut das Abbild, und jede Installation mit `:1` holt es sich beim nächsten `docker compose pull`.
 
 ## Danksagung & verwendete Bibliotheken
 
@@ -172,7 +192,7 @@ MIT – siehe [LICENSE](LICENSE). Nutzung auf eigene Gefahr.
 from one folder per Tonie, and gives you a small web UI to see what's currently on each Tonie, reorder the plan, skip
 episodes, pause, or upload right now. It runs as a Docker container (Raspberry Pi, NAS, home server).
 
-Install: `git clone …`, `cd tonie-management`, `./install.sh` (asks for your tonies account, the audio folder and a time).
+Install: download `install.sh` into an empty folder and run `bash install.sh` (asks for your tonies account, the audio folder and a time). It pulls the ready-made image `ghcr.io/bestbirchwood/tonie-management:1` (amd64 and arm64). Update with `docker compose pull && docker compose up -d`.
 Then open `http://<host>:8095`, drop audio files into the folder named after a Tonie and switch on "Automatik".
 
 The code and docs were **written by Claude, Anthropic's AI assistant**. Unofficial – not affiliated with Boxine GmbH (tonies®);

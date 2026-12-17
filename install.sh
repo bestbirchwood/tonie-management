@@ -3,6 +3,12 @@
 # Erneut ausführen ist gefahrlos: Zugangsdaten (.env) und Pläne (data/) bleiben erhalten.
 set -euo pipefail
 cd "$(dirname "$0")"
+RAW="https://raw.githubusercontent.com/bestbirchwood/tonie-management/main"
+
+# Läuft auch ohne geklontes Repo: fehlende Dateien von GitHub holen
+for f in docker-compose.yml .env.example; do
+  [ -f "$f" ] || curl -fsSL -o "$f" "$RAW/$f"
+done
 
 DOCKER="docker"
 if ! docker info >/dev/null 2>&1; then
@@ -11,7 +17,7 @@ if ! docker info >/dev/null 2>&1; then
 fi
 $DOCKER compose version >/dev/null 2>&1 || { echo "FEHLER: „docker compose“ fehlt (Docker Compose v2)."; exit 1; }
 
-echo "=== Tonie Management einrichten ==="
+echo "=== Tonie Management einrichten bzw. aktualisieren ==="
 
 # 1) Einstellungen (nur beim ersten Mal) – bleiben nur auf diesem Rechner in .env
 if [ ! -f .env ]; then
@@ -39,9 +45,10 @@ HO=$(sed -n 's/^HOERSPIEL_ORDNER=//p' .env | tail -1); HO="${HO:-./hoerspiele}"
 PORT=$(sed -n 's/^PORT=//p' .env | tail -1); PORT="${PORT:-8095}"
 mkdir -p "$HO" data
 
-# 2) Container bauen und starten
-$DOCKER compose build -q
-$DOCKER compose up -d
+# 2) Aktuelles Abbild von GitHub laden und starten
+# Ältere Installationen bauten lokal: dieses Abbild wird danach nicht mehr gebraucht.
+$DOCKER compose pull -q
+$DOCKER compose up -d --remove-orphans
 sleep 3
 
 # 3) Je Kreativ-Tonie einen Ordner anlegen (wird automatisch zugeordnet, Automatik bleibt aus)

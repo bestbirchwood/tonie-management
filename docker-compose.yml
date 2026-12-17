@@ -1,12 +1,15 @@
+# Tonie Management. Das fertige Abbild kommt von GitHub (ghcr.io), gebaut wird nichts.
+# Aktualisieren: docker compose pull && docker compose up -d
 services:
   tonie-management:
-    build: .
+    image: ghcr.io/bestbirchwood/tonie-management:1   # 1 = neueste 1.x-Version, ohne Brüche
     container_name: tonie-management
     restart: unless-stopped
     ports:
       - "${PORT:-8095}:8095"
     env_file: .env
     environment:
+      - PORT=8095                      # im Container immer 8095, außen gilt PORT aus .env
       - TZ=${TZ:-Europe/Berlin}
       - HOERSPIEL_DIR=/hoerspiele
       - STATE_FILE=/data/stand.json

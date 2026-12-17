@@ -1,5 +1,16 @@
 # Änderungen
 
+## 1.1.0 – 2026-12-17
+Updates kommen jetzt fertig von GitHub.
+
+- Fertiges Docker-Abbild `ghcr.io/bestbirchwood/tonie-management` für Raspberry Pi (arm64) und PC (amd64), gebaut von GitHub Actions
+- `docker-compose.yml` nutzt das Abbild `:1`, Aktualisieren mit `docker compose pull && docker compose up -d`
+- `install.sh` funktioniert auch ohne geklontes Repo und lädt das Abbild statt es zu bauen
+- Weboberfläche nimmt Änderungen nur noch von sich selbst an (Schutz gegen fremde Webseiten), dazu Sicherheits-Header und eine Größengrenze für Anfragen
+- Ein in `.env` geänderter `PORT` funktioniert jetzt (vorher lauschte der Dienst im Container auf dem falschen Port)
+- Docker prüft regelmäßig, ob die Weboberfläche antwortet
+- `--version` zeigt die Version, Tests laufen bei jedem Push
+
 ## 1.0.0 – 2026-11-13
 Erste öffentliche Version.
 
