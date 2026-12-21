@@ -29,7 +29,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 MAX_BODY = 64 * 1024
 
 ROOT = os.environ.get("HOERSPIEL_DIR", "/hoerspiele")
@@ -568,57 +568,63 @@ HTML = r"""<!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tonie Management</title>
 <style>
-:root{--bg:#f6f4ef;--card:#fff;--ink:#1f1d1a;--muted:#77716a;--line:#e6e1d8;--accent:#d9480f;--ok:#2f9e44;--warn:#c92a2a;--soft:#fff4e6}
-@media (prefers-color-scheme:dark){:root{--bg:#141312;--card:#1d1c1a;--ink:#f1eee8;--muted:#a29c93;--line:#302e2a;--accent:#ff8a4c;--ok:#69db7c;--warn:#ff8787;--soft:#2b2117}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:820px;margin:0 auto;padding:28px 16px 70px}
-h1{font-size:1.5rem;margin:0 0 4px;letter-spacing:-.02em}.sub{color:var(--muted);margin:0 0 18px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px}
-.card h2{font-size:.76rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 12px}
-.head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
-.tonies{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin-bottom:18px}
-.tn{display:flex;gap:10px;align-items:center;text-align:left;border:2px solid var(--line);background:var(--card);border-radius:14px;padding:10px;width:100%}
-.tn.sel{border-color:var(--accent);background:var(--soft)}
-.tn.fehlt{opacity:.5}
-.tn img,.tn .ph{width:46px;height:46px;border-radius:50%;object-fit:cover;flex:none;background:var(--line);display:grid;place-items:center;font-size:22px}
-.tn .t1{font-weight:650;line-height:1.2}.tn .t2{font-size:.78rem;color:var(--muted);line-height:1.3;margin-top:2px;
-  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted);margin-right:5px;vertical-align:1px}.dot.on{background:var(--ok)}
-.hero{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-.hero .big{font-size:1.15rem;font-weight:650}.hero .when{color:var(--muted)}
-.hero .grow{flex:1;min-width:220px}
-button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:none;color:var(--ink);padding:7px 12px}
-button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
-button:disabled{opacity:.4;cursor:default}
+:root{--bg:#fff;--ink:#14182b;--muted:#4f5566;--line:#dde0e6;--hover:#f3f4f7;--accent:#b8342a;--accent-ink:#fff;--ok:#0b6e69;--warn:#b42318;--focus:#1e3fd6}
+@media (prefers-color-scheme:dark){:root{--bg:#121417;--ink:#eef0f4;--muted:#a7adba;--line:#2c3038;--hover:#1c1f25;--accent:#ff7a66;--accent-ink:#14182b;--ok:#4fd1c5;--warn:#ff8a80;--focus:#8aa2ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:820px;margin:0 auto;padding:32px 20px 80px}
+h1{font-size:1.75rem;line-height:1.2;margin:0 0 6px;letter-spacing:-.01em}
+h2{font-size:1.125rem;margin:0 0 12px}
+p{margin:0 0 12px}
+.sub,.muted{color:var(--muted)}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:24px}
+section{border-top:1px solid var(--line);padding:24px 0}
+button,input,select{font:inherit;color:var(--ink);min-height:44px}
+button{cursor:pointer;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:8px 14px}
+button:hover:not(:disabled){background:var(--hover)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+button.primary:hover:not(:disabled){filter:brightness(.92);background:var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+input,select{padding:8px 10px;border-radius:8px;border:1px solid var(--muted);background:var(--bg);max-width:100%}
+input[type=checkbox]{min-height:0;width:22px;height:22px;margin:0;accent-color:var(--accent)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-input,select{font:inherit;padding:7px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);max-width:100%}
-.banner{background:var(--soft);border:1px solid var(--accent);border-radius:12px;padding:10px 14px;margin-bottom:16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.banner.err{border-color:var(--warn)}
-.chap{display:grid;grid-template-columns:28px 1fr auto;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:.92rem}
-.chap:first-child{border-top:0}.chap .no{color:var(--muted);font-variant-numeric:tabular-nums}.chap .d{color:var(--muted);font-variant-numeric:tabular-nums}
-.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin:10px 0 4px}.bar i{display:block;height:100%;background:var(--accent)}
+.check{display:inline-flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
+.tonies{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-bottom:8px}
+.tn{display:flex;gap:12px;align-items:center;text-align:left;border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+.tn.sel{border:2px solid var(--accent);padding:9px 11px}
+.tn.fehlt{opacity:.55}
+.tn img,.tn .ph{width:48px;height:48px;border-radius:50%;object-fit:cover;flex:none;background:var(--hover);display:grid;place-items:center;font-weight:700;color:var(--muted)}
+.tn .t1{display:block;font-weight:650;line-height:1.3}
+.tn .t2{display:block;color:var(--muted);line-height:1.4;margin-top:2px}
+.note{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:0 0 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.note.err{border-color:var(--warn);color:var(--warn)}
+.next{font-size:1.375rem;font-weight:650;line-height:1.3;margin:0 0 4px}
+.chap{display:grid;grid-template-columns:32px 1fr auto;gap:8px;padding:8px 0}
+.chap+.chap{border-top:1px solid var(--line)}.chap .no,.chap .d{color:var(--muted);font-variant-numeric:tabular-nums}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:14px 0 6px}.bar i{display:block;height:100%;background:var(--accent)}
 ol{list-style:none;margin:0;padding:0}
-li.f{display:grid;grid-template-columns:92px 1fr auto;gap:10px;align-items:center;padding:10px 6px;border-top:1px solid var(--line)}
+li.f{display:grid;grid-template-columns:110px 1fr auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 li.f:first-child{border-top:0}
 li.f.drag{opacity:.4}li.f.over{box-shadow:inset 0 3px 0 var(--accent)}
-.date{font-variant-numeric:tabular-nums;font-size:.88rem}.date b{display:block;font-size:.95rem}
+.date{font-variant-numeric:tabular-nums;color:var(--muted)}.date b{display:block;color:var(--ink)}
 .date.today b{color:var(--accent)}
-.nm{font-weight:550;word-break:break-word}.meta{color:var(--muted);font-size:.8rem}
-.off .nm,.off .date{opacity:.45}.off .nm{text-decoration:line-through}
-.tag{font-size:.72rem;border-radius:99px;padding:1px 8px;border:1px solid var(--line);color:var(--muted);margin-left:6px}
-.tag.w{border-color:var(--warn);color:var(--warn)}
-.acts{display:flex;gap:4px}.acts button{padding:5px 8px;font-size:.85rem}
-.handle{cursor:grab;color:var(--muted);user-select:none;padding:0 4px}
-.hist div{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:.88rem}
-.hist div:first-child{border-top:0}.okc{color:var(--ok)}.errc{color:var(--warn)}
-.muted{color:var(--muted);font-size:.85rem}.empty{color:var(--muted);padding:8px 0}
-code{font-size:.85em;background:var(--bg);padding:1px 5px;border-radius:6px;word-break:break-all}
-.grid2{display:grid;grid-template-columns:140px minmax(0,1fr);gap:10px 12px;align-items:center}.grid2>*{min-width:0}.grid2 select{max-width:100%}
-@media (max-width:520px){li.f{grid-template-columns:70px 1fr}.acts{grid-column:1/-1;justify-content:flex-end}.handle{display:none}.grid2{grid-template-columns:1fr}}
+.nm{font-weight:600;word-break:break-word}
+.warn{color:var(--warn)}.okc{color:var(--ok)}
+.off .nm,.off .date{opacity:.55}.off .nm{text-decoration:line-through}
+.acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.handle{cursor:grab;color:var(--muted);user-select:none;padding:0 6px;font-size:1.25rem}
+.hist div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+.hist div:first-child{border-top:0}
+.empty{color:var(--muted);padding:8px 0}
+code{font-size:.9375em;background:var(--hover);padding:1px 6px;border-radius:4px;word-break:break-all}
+.form{display:grid;grid-template-columns:160px minmax(0,1fr);gap:12px 16px;align-items:center}.form>*{min-width:0}
+@media (max-width:560px){main{padding:24px 16px 64px}li.f{grid-template-columns:1fr}.acts{display:grid;grid-template-columns:1fr 1fr}.handle{display:none}
+  .form{grid-template-columns:1fr;gap:4px}.form>label:not(.check){margin-top:12px}}
 </style></head><body><main>
-<div class="head"><div><h1>🎧 Tonie Management</h1><p class="sub" id="sub"></p></div>
-  <button id="abrufen" title="Tonies und ihren Inhalt aus der Tonie-Cloud neu laden">↻ Tonies abrufen</button></div>
-<div class="banner err" id="cloudErr" style="display:none"></div>
+<div class="head"><div><h1>Tonie Management</h1><p class="sub" id="sub"></p></div>
+  <button id="abrufen" title="Tonies und ihren Inhalt aus der Tonie-Cloud neu laden">Tonies abrufen</button></div>
+<div class="note err" id="cloudErr" role="alert" style="display:none"></div>
 <div class="tonies" id="tonies"></div>
 <div id="detail"></div>
 </main>
@@ -636,19 +642,21 @@ const tagKurz=iso=>tag(iso).replace(/<\/?b>/g,'').replace(' ',', ');
 const dDE=iso=>new Date(iso+'T12:00').toLocaleDateString('de-DE');
 const zeit=v=>new Date(v.replace(' ','T')).toLocaleString('de-DE',{weekday:'short',day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'});
 const ordnerLabel=o=>o==='/'?'Hauptordner (Folgen direkt im Hörspiel-Ordner)':o;
+const initial=n=>{const c=(String(n||'').trim()[0]||'').toUpperCase(); return /^[\p{L}\p{N}]$/u.test(c)?c:'?';};
 
 function render(z){
   Z=z; T=z.t; if(T){ SEL=T.id; try{localStorage.setItem('tonie',SEL)}catch(e){} if(location.hash.slice(1)!==SEL) history.replaceState(null,'','#'+encodeURIComponent(SEL)); }
-  $('#sub').textContent=z.tonies.length?`${z.tonies.length} Kreativ-Tonie${z.tonies.length>1?'s':''} · ${z.tonies.filter(t=>t.aktiv).length} automatisch bespielt`+(z.cloud_abgerufen?` · Stand Cloud: ${zeit(z.cloud_abgerufen)}`:''):'';
+  const n=z.tonies.length, a=z.tonies.filter(t=>t.aktiv).length;
+  $('#sub').textContent=n?`${n} Kreativ-Tonie${n>1?'s':''}, davon ${a} automatisch bespielt.`+(z.cloud_abgerufen?` Stand der Tonie-Cloud: ${zeit(z.cloud_abgerufen)}.`:''):'';
   const ce=$('#cloudErr'); ce.style.display=z.cloud_fehler?'flex':'none';
-  if(z.cloud_fehler) ce.innerHTML=`⚠️ Tonie-Cloud nicht erreichbar: ${esc(z.cloud_fehler)}`;
+  if(z.cloud_fehler) ce.textContent=`Die Tonie-Cloud ist nicht erreichbar: ${z.cloud_fehler}`;
   $('#abrufen').disabled=!!z.busy;
-  $('#tonies').innerHTML=z.tonies.map(t=>`<button class="tn ${t.id===SEL?'sel':''} ${t.fehlt?'fehlt':''}" data-id="${esc(t.id)}">
-      ${t.bild?`<img src="${esc(t.bild)}" alt="" onerror="this.outerHTML='<span class=ph>🎧</span>'">`:'<span class="ph">🎧</span>'}
+  $('#tonies').innerHTML=z.tonies.map(t=>`<button class="tn ${t.id===SEL?'sel':''} ${t.fehlt?'fehlt':''}" data-id="${esc(t.id)}" aria-pressed="${t.id===SEL}">
+      ${t.bild?`<img src="${esc(t.bild)}" alt="" onerror="this.outerHTML='<span class=ph>${initial(t.name)}</span>'">`:`<span class="ph" aria-hidden="true">${initial(t.name)}</span>`}
       <span><span class="t1">${esc(t.name)}</span>
-      <span class="t2">${t.doppelt?'<span class="errc">⚠︎ Name doppelt</span><br>':''}<span class="dot ${t.aktiv?'on':''}"></span>${z.busy===t.id?'⏳ wird bespielt':t.fehlt?'nicht mehr im Konto':t.aktiv?(t.pause_bis?'pausiert':`täglich ${t.uhrzeit}`):'nicht eingeplant'}<br>
-      ${t.inhalt.length?'Drauf: '+esc(t.inhalt[0])+(t.inhalt.length>1?` (+${t.inhalt.length-1})`:''):'leer'}</span></span></button>`).join('')
-    || `<div class="card empty">Noch keine Tonies geladen. ${z.cloud_fehler?'':'Klick auf „Tonies abrufen“.'}</div>`;
+      <span class="t2">${t.doppelt?'<span class="warn">Name doppelt</span><br>':''}${z.busy===t.id?'Wird gerade bespielt':t.fehlt?'Nicht mehr im Konto':t.aktiv?(t.pause_bis?'Pausiert':`Täglich um ${t.uhrzeit} Uhr`):'Nicht eingeplant'}<br>
+      ${t.inhalt.length?'Drauf: '+esc(t.inhalt[0])+(t.inhalt.length>1?` und ${t.inhalt.length-1} weitere`:''):'Leer'}</span></span></button>`).join('')
+    || `<p class="empty">Noch keine Tonies geladen. ${z.cloud_fehler?'':'Klick auf „Tonies abrufen“.'}</p>`;
   document.querySelectorAll('.tn').forEach(b=>b.onclick=()=>{SEL=b.dataset.id; DIRTY=null; tick();});
   renderDetail();
 }
@@ -658,51 +666,53 @@ function renderDetail(){
   if(!t){ D.innerHTML=''; return; }
   const busyHier=z.busy===t.id, frei=t.frei_s, gesamt=(t.belegt_s||0)+(frei||0);
   let h='';
-  if(t.pause_bis) h+=`<div class="banner">⏸️ <b>${esc(t.name)} pausiert ${t.pause_bis==='immer'?'bis auf Weiteres':'bis einschließlich '+dDE(t.pause_bis)}</b><button data-pause="">Pause beenden</button></div>`;
-  h+=`<section class="card"><h2>Gerade auf „${esc(t.name)}“</h2>
-    ${t.inhalt.length?t.inhalt.map((c,i)=>`<div class="chap"><span class="no">${i+1}</span><span>${esc(c.titel)}</span><span class="d">${mmss(c.sek)}</span></div>`).join(''):'<div class="empty">Der Tonie ist leer.</div>'}
-    ${gesamt?`<div class="bar"><i style="width:${Math.min(100,100*(t.belegt_s||0)/gesamt)}%"></i></div>
-      <div class="muted">${Math.round((t.belegt_s||0)/60)} min belegt${frei!=null?` · ${Math.round(frei/60)} min frei`:''}</div>`:''}
-    <div class="muted" style="margin-top:6px">${t.abgerufen?'Stand: '+zeit(t.abgerufen):''}${busyHier?' · ⏳ '+esc(z.msg):''}</div></section>`;
+  if(t.pause_bis) h+=`<div class="note"><b>„${esc(t.name)}“ ist pausiert ${t.pause_bis==='immer'?'bis auf Weiteres':'bis einschließlich '+dDE(t.pause_bis)}.</b><button data-pause="">Pause beenden</button></div>`;
   const doppelt=(z.tonies.find(x=>x.id===t.id)||{}).doppelt;
-  if(doppelt) h+=`<div class="banner err">⚠︎ Mehrere Tonies heißen „${esc(t.name)}“. Benenne sie in der Tonies-App (Mein Tonies → Kreativ-Tonie → Name) unterschiedlich und drück dann „↻ Tonies abrufen“ – sonst ist nicht eindeutig, welcher welchen Ordner bekommt.</div>`;
+  if(doppelt) h+=`<div class="note err">Mehrere Tonies heißen „${esc(t.name)}“. Benenne sie in der Tonies-App unter Meine Tonies, Kreativ-Tonie, Name unterschiedlich und klick dann auf „Tonies abrufen“. Sonst ist nicht eindeutig, welcher Tonie welchen Ordner bekommt.</div>`;
   if(!t.ordner){
-    h+=`<section class="card"><h2>Ordner zuordnen</h2>
-      <p style="margin-top:0">Für diesen Tonie ist noch kein Ordner festgelegt. Leg einen Ordner <code>${esc(z.wurzel)}/${esc(t.name)}</code> an
-      und füll ihn mit Hörspielen – er wird dann automatisch zugeordnet. Oder wähle einen vorhandenen:</p>
-      <div class="row"><select id="ordnerNeu"><option value="">– Ordner wählen –</option>${['/',...z.ordner_liste].map(o=>`<option value="${esc(o)}">${esc(ordnerLabel(o))}</option>`).join('')}</select>
-      <button class="primary" id="ordnerSet">Zuordnen &amp; einplanen</button></div></section>`;
+    h+=`<section><h2>Ordner zuordnen</h2>
+      <p>Für diesen Tonie ist noch kein Ordner festgelegt. Leg einen Ordner <code>${esc(z.wurzel)}/${esc(t.name)}</code> an
+      und füll ihn mit Hörspielen. Er wird dann automatisch zugeordnet. Oder wähle einen vorhandenen Ordner:</p>
+      <div class="row"><label for="ordnerNeu" class="muted">Ordner</label><select id="ordnerNeu"><option value="">Ordner wählen</option>${['/',...z.ordner_liste].map(o=>`<option value="${esc(o)}">${esc(ordnerLabel(o))}</option>`).join('')}</select>
+      <button class="primary" id="ordnerSet">Zuordnen und einplanen</button></div></section>`;
   } else {
     const nx=t.plan.find(r=>r.termin);
-    h+=`<section class="card"><div class="hero">
-      <div class="grow"><div class="muted">Als Nächstes auf „${esc(t.name)}“</div><div class="big">${nx?esc(nx.name):(t.aktiv?'Keine Folge geplant':'Automatik ist aus')}</div>
-        <div class="when">${nx&&t.naechster?`${tagKurz(nx.termin)} um ${t.uhrzeit} Uhr`:(t.plan.length?'':'Noch keine Folgen im Ordner.')}</div></div>
-      <span class="row">${t.aktiv?'':'<button id="anmachen">Automatik einschalten</button>'}
-      <button class="primary" id="jetzt" ${z.busy||!t.plan.some(r=>!r.aus&&!r.zu_lang&&!r.defekt)||t.fehlt?'disabled':''}>Jetzt aufspielen</button></span></div>
-      ${t.aktiv?'':'<div class="muted" style="margin-top:8px">Solange die Automatik aus ist, bleibt der Tonie, wie er ist – nur „Jetzt aufspielen“ ändert ihn.</div>'}
-      ${t.zuletzt?`<div class="muted" style="margin-top:8px">Zuletzt: ${esc(t.zuletzt)} (${dDE(t.datum)})</div>`:''}</section>
-    <section class="card"><h2>Plan</h2>
-      <div class="row" style="margin-bottom:10px"><button id="mischen">🔀 Mischen</button><span class="muted">Ordner: <code>${esc(t.pfad)}</code></span></div>
+    h+=`<section><h2>Als Nächstes auf „${esc(t.name)}“</h2>
+      <p class="next">${nx?esc(nx.name):(t.aktiv?'Keine Folge geplant':'Die Automatik ist aus')}</p>
+      <p class="muted">${nx&&t.naechster?`${tagKurz(nx.termin)} um ${t.uhrzeit} Uhr`:(t.plan.length?'':'Noch keine Folgen im Ordner.')}</p>
+      <div class="row">${t.aktiv?'':'<button id="anmachen">Automatik einschalten</button>'}
+      <button class="primary" id="jetzt" ${z.busy||!t.plan.some(r=>!r.aus&&!r.zu_lang&&!r.defekt)||t.fehlt?'disabled':''}>Jetzt aufspielen</button></div>
+      ${t.aktiv?'':'<p class="muted" style="margin:12px 0 0">Solange die Automatik aus ist, bleibt der Tonie, wie er ist. Nur „Jetzt aufspielen“ ändert ihn.</p>'}
+      ${t.zuletzt?`<p class="muted" style="margin:12px 0 0">Zuletzt aufgespielt: ${esc(t.zuletzt)} am ${dDE(t.datum)}.</p>`:''}</section>`;
+  }
+  h+=`<section><h2>Gerade auf „${esc(t.name)}“</h2>
+    ${t.inhalt.length?t.inhalt.map((c,i)=>`<div class="chap"><span class="no">${i+1}</span><span>${esc(c.titel)}</span><span class="d">${mmss(c.sek)}</span></div>`).join(''):'<p class="empty">Der Tonie ist leer.</p>'}
+    ${gesamt?`<div class="bar" role="img" aria-label="${Math.round((t.belegt_s||0)/60)} von ${Math.round(gesamt/60)} Minuten belegt"><i style="width:${Math.min(100,100*(t.belegt_s||0)/gesamt)}%"></i></div>
+      <p class="muted">${Math.round((t.belegt_s||0)/60)} Minuten belegt${frei!=null?`, ${Math.round(frei/60)} Minuten frei`:''}.</p>`:''}
+    <p class="muted" style="margin:0">${t.abgerufen?'Stand: '+zeit(t.abgerufen)+'.':''}${busyHier?' '+esc(z.msg):''}</p></section>`;
+  if(t.ordner){
+    h+=`<section><h2>Plan</h2>
+      <div class="row" style="margin-bottom:12px"><button id="mischen">Mischen</button><span class="muted">Ordner: <code>${esc(t.pfad)}</code></span></div>
       <ol id="list">${t.plan.length?t.plan.map((r,i)=>`<li class="f ${r.aus||r.zu_lang||r.defekt?'off':''}" draggable="true" data-n="${esc(r.name)}">
-       <div class="date ${r.termin===z.heute?'today':''}">${r.termin?tag(r.termin):(r.aus?'<b>aus</b>':r.zu_lang?'<b>zu lang</b>':r.defekt?'<b>defekt</b>':(t.aktiv?'<b>Pause</b>':'<b>–</b>'))}</div>
-       <div><div class="nm">${esc(r.name)}${r.zu_lang?`<span class="tag w">über ${Math.round(z.max)} min</span>`:''}${r.defekt?'<span class="tag w">Datei leer/defekt – neu kopieren</span>':''}</div>
-         <div class="meta">${r.minuten?r.minuten+' min · ':''}${r.dateien} ${r.dateien===1?'Datei':'Kapitel'}</div></div>
-       <div class="acts"><span class="handle">⠿</span>
-         <button data-a="up" ${i===0?'disabled':''} title="nach oben">↑</button><button data-a="down" ${i===t.plan.length-1?'disabled':''} title="nach unten">↓</button>
-         <button data-a="next" title="als Nächstes">⏭</button><button data-a="aus" title="${r.aus?'wieder einplanen':'aussetzen'}">${r.aus?'▶':'⏸'}</button></div></li>`).join('')
-       :`<div class="empty">Noch keine Folgen. Lege MP3-Dateien oder Ordner in <code>${esc(t.pfad)}</code>.</div>`}</ol></section>
-    <section class="card"><h2>Einstellungen für „${esc(t.name)}“</h2>
-      <div class="grid2">
-        <span>Automatisch</span><label class="row"><input type="checkbox" id="aktiv" ${t.aktiv?'checked':''}> jeden Abend bespielen</label>
-        <span>Uhrzeit</span><span class="row"><input type="time" id="uhrzeit" value="${esc(t.uhrzeit)}"></span>
-        <span>Nach jeder Runde</span><span><select id="modus"><option value="reihenfolge">gleiche Reihenfolge</option><option value="zufall">neu mischen</option></select></span>
-        <span>Ordner</span><span><select id="ordner">${['/',...z.ordner_liste].map(o=>`<option value="${esc(o)}" ${o===t.ordner?'selected':''}>${esc(ordnerLabel(o))}</option>`).join('')}</select></span>
+       <div class="date ${r.termin===z.heute?'today':''}">${r.termin?tag(r.termin):(r.aus?'<b>Ausgesetzt</b>':r.zu_lang?'<b>Zu lang</b>':r.defekt?'<b>Defekt</b>':(t.aktiv?'<b>Pause</b>':'<b>Nicht geplant</b>'))}</div>
+       <div><div class="nm">${esc(r.name)}</div>
+         <div class="muted">${r.minuten?r.minuten+' Minuten, ':''}${r.dateien} ${r.dateien===1?'Datei':'Kapitel'}${r.zu_lang?`<br><span class="warn">Länger als ${Math.round(z.max)} Minuten, wird übersprungen.</span>`:''}${r.defekt?'<br><span class="warn">Datei leer oder defekt. Bitte neu kopieren.</span>':''}</div></div>
+       <div class="acts"><span class="handle" aria-hidden="true" title="Zum Verschieben ziehen">⠿</span>
+         <button data-a="up" ${i===0?'disabled':''} aria-label="„${esc(r.name)}“ nach oben">Hoch</button><button data-a="down" ${i===t.plan.length-1?'disabled':''} aria-label="„${esc(r.name)}“ nach unten">Runter</button>
+         <button data-a="next">Als Nächstes</button><button data-a="aus">${r.aus?'Einplanen':'Aussetzen'}</button></div></li>`).join('')
+       :`<p class="empty">Noch keine Folgen. Lege MP3-Dateien oder Ordner in <code>${esc(t.pfad)}</code>.</p>`}</ol></section>
+    <section><h2>Einstellungen für „${esc(t.name)}“</h2>
+      <div class="form">
+        <span class="muted">Automatik</span><label class="check"><input type="checkbox" id="aktiv" ${t.aktiv?'checked':''}> Jeden Abend bespielen</label>
+        <label for="uhrzeit">Uhrzeit</label><span><input type="time" id="uhrzeit" value="${esc(t.uhrzeit)}"></span>
+        <label for="modus">Nach jeder Runde</label><span><select id="modus"><option value="reihenfolge">Gleiche Reihenfolge</option><option value="zufall">Neu mischen</option></select></span>
+        <label for="ordner">Ordner</label><span><select id="ordner">${['/',...z.ordner_liste].map(o=>`<option value="${esc(o)}" ${o===t.ordner?'selected':''}>${esc(ordnerLabel(o))}</option>`).join('')}</select></span>
         <span></span><span><button class="primary" id="save">Speichern</button></span>
-        <span>Pausieren bis</span><span class="row"><input type="date" id="pauseDate"><button id="pauseSet">Pausieren</button>
-          <button data-pause="immer">Unbefristet</button>${t.pause_bis?'<button data-pause="">Pause beenden</button>':''}</span>
+        <label for="pauseDate">Pausieren bis</label><span class="row"><input type="date" id="pauseDate"><button id="pauseSet">Pausieren</button>
+          <button data-pause="immer">Unbefristet pausieren</button>${t.pause_bis?'<button data-pause="">Pause beenden</button>':''}</span>
       </div></section>`;
   }
-  h+=`<section class="card"><h2>Zuletzt aufgespielt</h2><div class="hist">${t.verlauf.length?t.verlauf.map(v=>`<div><span>${v.ok?'<span class="okc">✓</span>':'<span class="errc">✗</span>'} ${esc(v.name)}${v.fehler?`<br><span class="muted errc">${esc(v.fehler)}</span>`:''}</span><span class="muted">${zeit(v.zeit)}</span></div>`).join(''):'<div class="muted">Noch nichts aufgespielt.</div>'}</div></section>`;
+  h+=`<section><h2>Zuletzt aufgespielt</h2><div class="hist">${t.verlauf.length?t.verlauf.map(v=>`<div><span>${esc(v.name)}${v.ok?'':`<br><span class="warn">Fehlgeschlagen${v.fehler?': '+esc(v.fehler):''}</span>`}</span><span class="muted">${zeit(v.zeit)}</span></div>`).join(''):'<p class="empty">Noch nichts aufgespielt.</p>'}</div></section>`;
   const fokus=document.activeElement&&document.activeElement.id;
   if(['uhrzeit','modus','ordner','pauseDate','ordnerNeu'].includes(fokus) || DIRTY===t.id) return;   // ungespeicherte Eingaben nicht überschreiben
   D.innerHTML=h;
@@ -737,7 +747,7 @@ function bind(){
     DIRTY=null; api('/api/einstellungen',{uhrzeit:$('#uhrzeit').value,modus:$('#modus').value,ordner:o,aktiv:$('#aktiv').checked}).then(render); });
   on('ordnerSet',()=>{ const o=$('#ordnerNeu').value; if(!o) return alert('Bitte einen Ordner wählen.'); DIRTY=null; api('/api/einstellungen',{ordner:o,aktiv:true}).then(render); });
 }
-$('#abrufen').onclick=async()=>{ const b=$('#abrufen'); b.disabled=true; b.textContent='⏳ Wird abgerufen …'; try{ render(await api('/api/tonies',{})); }catch(e){} b.disabled=false; b.textContent='↻ Tonies abrufen'; };
+$('#abrufen').onclick=async()=>{ const b=$('#abrufen'); b.disabled=true; b.textContent='Wird abgerufen …'; try{ render(await api('/api/tonies',{})); }catch(e){} b.disabled=false; b.textContent='Tonies abrufen'; };
 async function tick(){ try{ const r=await fetch('/api/zustand'+(SEL?'?t='+encodeURIComponent(SEL):'')); render(await r.json()); }catch(e){} }
 window.onhashchange=()=>{ SEL=decodeURIComponent(location.hash.slice(1))||SEL; tick(); };
 tick(); setInterval(()=>{ if(!dragName) tick(); }, 8000);
