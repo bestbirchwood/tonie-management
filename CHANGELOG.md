@@ -1,5 +1,15 @@
 # Änderungen
 
+## 1.1.1 – 2026-12-21
+Neues Aussehen der Weboberfläche, Funktionen unverändert.
+
+- Weißer Hintergrund statt Creme, Abschnitte durch Linien statt Karten getrennt, dunkler Modus neutral
+- Schrift mindestens 16 px, alle Buttons und Felder mindestens 44 px hoch
+- Buttons mit Text statt Symbolen: Hoch, Runter, Als Nächstes, Aussetzen. Auf dem Handy als 2×2-Raster
+- Alle Felder in den Einstellungen haben Beschriftungen, sichtbarer Tastatur-Fokus
+- Keine Emojis mehr, Tonies ohne Bild zeigen ihren Anfangsbuchstaben
+- Hinweise als ganze Sätze statt mit Punkten getrennt
+
 ## 1.1.0 – 2026-12-17
 Updates kommen jetzt fertig von GitHub.
 
