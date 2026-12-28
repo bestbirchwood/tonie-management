@@ -17,6 +17,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
-      - run: python -m py_compile app/tonie_management.py
+      - run: python -m py_compile app/tonie_management.py app/podcasts.py
       - run: bash -n install.sh
       - run: python tests/test_web.py
+      - run: python tests/test_podcasts.py
