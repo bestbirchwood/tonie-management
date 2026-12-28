@@ -1,5 +1,15 @@
 # Änderungen
 
+## 1.2.0 – 2026-12-28
+Podcasts abonnieren.
+
+- Je Tonie Podcasts per Feed-Adresse (RSS) abonnieren, zum Beispiel das Lachlabor des BR
+- Neue Folgen werden alle 3 Stunden gesucht, automatisch geladen und beim nächsten Termin vor der geplanten Folge aufgespielt. Danach laufen sie im normalen Plan mit
+- Beim Abonnieren werden nur neue Folgen geladen, keine alten. Beiträge unter 5 Minuten (meist Ankündigungen) und über 89 Minuten werden übersprungen
+- Podcast-Folgen liegen in `data/podcasts/` und sind im Plan als „Podcast“ markiert. Abos lassen sich anhalten, geladene Folgen bleiben
+- Feeds dürfen nur auf öffentliche Adressen zeigen, auch bei Weiterleitungen. Größengrenzen für Feed und Folge
+- Fehler behoben: Audiodateien ohne Tags (zum Beispiel MP3 ohne ID3) galten als defekt und wurden übersprungen
+
 ## 1.1.1 – 2026-12-21
 Neues Aussehen der Weboberfläche, Funktionen unverändert.
 

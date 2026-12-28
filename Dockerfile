@@ -5,7 +5,7 @@ LABEL org.opencontainers.image.source="https://github.com/bestbirchwood/tonie-ma
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY app/tonie_management.py .
+COPY app/tonie_management.py app/podcasts.py ./
 ENV PYTHONUNBUFFERED=1
 EXPOSE 8095
 HEALTHCHECK --interval=60s --timeout=5s --start-period=20s --retries=3 \

@@ -4,7 +4,7 @@ Anweisungen für KI-Agenten (Claude, Codex und andere), die in diesem Repository
 
 ## Projekt in einem Satz
 
-Tonie Management spielt jeden Abend automatisch die nächste Hörspielfolge aus einem Ordner auf die Kreativ-Tonies der Kinder, mit eigenem Plan, eigener Uhrzeit und Verlauf pro Tonie.
+Tonie Management spielt jeden Abend automatisch die nächste Hörspielfolge aus einem Ordner auf die Kreativ-Tonies der Kinder, mit eigenem Plan, eigener Uhrzeit und Verlauf pro Tonie. Neue Folgen abonnierter Podcasts kommen dabei zuerst dran.
 
 ## Vor jeder Änderung lesen
 
@@ -17,7 +17,7 @@ Tonie Management spielt jeden Abend automatisch die nächste Hörspielfolge aus 
 1. Erst verstehen, dann ändern: betroffene Stellen in `app/tonie_management.py` lesen, nicht raten.
 2. Kleine, nachvollziehbare Schritte. Keine Umbauten nebenbei.
 3. Jede Änderung mit Test. Ein behobener Fehler bekommt einen Test, der ihn vorher gezeigt hätte.
-4. Vor der Abgabe ausführen: `python tests/test_web.py`
+4. Vor der Abgabe ausführen: `python tests/test_web.py` und `python tests/test_podcasts.py`
 5. Nichts behaupten, was nicht geprüft ist. Was die Tonie-Cloud braucht, lässt sich hier nur mit echten Zugangsdaten prüfen: das klar sagen.
 
 ## Regeln für Code
@@ -25,7 +25,7 @@ Tonie Management spielt jeden Abend automatisch die nächste Hörspielfolge aus 
 - **Lesbarkeit:** Namen sagen, was, nicht wie. Eine Aufgabe pro Funktion. Kommentare erklären das Warum. Jemand Neues muss den Code ohne Nachfrage verstehen.
 - **Abhängigkeiten:** Standardbibliothek plus `tonie-api` und `mutagen` (siehe `requirements.txt`). Neue Pakete nur mit Begründung.
 - **Sprache:** Oberfläche, Meldungen und Kommentare auf Deutsch.
-- **Eine Datei:** Dienst und Weboberfläche liegen bewusst zusammen in `app/tonie_management.py`.
+- **Zwei Dateien:** Dienst und Weboberfläche liegen bewusst zusammen in `app/tonie_management.py`. Netzwerk und Dateien für Podcasts stehen getrennt in `app/podcasts.py`, ohne Wissen über Tonies oder Pläne.
 
 ## Sicherheit (Kurzfassung, Details in SECURITY.md)
 
@@ -33,6 +33,7 @@ Tonie Management spielt jeden Abend automatisch die nächste Hörspielfolge aus 
 - Änderungen nur per JSON von der eigenen Adresse annehmen (`fremd()`), Anfragen höchstens 64 KB.
 - Jede Eingabe prüfen: Uhrzeit, Datum, Ordner nur aus der vorhandenen Liste.
 - Alle Namen und Titel in der Oberfläche durch `esc()`.
+- Feed- und Folgen-Adressen nur über `podcasts.pruefe_adresse()`: nur http(s), Ports 80 und 443, nur öffentliche Adressen, auch bei Weiterleitungen. Dateinamen nur über `podcasts.dateiname()`.
 - Nichts aufspielen, solange die Automatik eines Tonies aus ist, außer über „Jetzt aufspielen“.
 
 ## Weboberfläche

@@ -29,6 +29,8 @@ und am nächsten Morgen ist sie auf der Toniebox, sobald der Tonie aufgesetzt wi
 - **Nach jeder Runde** gleiche Reihenfolge oder neu mischen
 - **Sicherheitsnetze:** Folgen über 89 Minuten (ein Kreativ-Tonie fasst ca. 90) und leere/defekte Dateien werden übersprungen;
   verpasste Termine (Rechner war aus) werden bis 3 Stunden später nachgeholt
+- **Podcasts abonnieren:** Neue Folgen (zum Beispiel vom Lachlabor) werden automatisch geladen und beim nächsten Termin
+  vor der geplanten Folge aufgespielt. Danach laufen sie im normalen Plan mit
 - **Nichts wird ungefragt überschrieben:** Die Automatik ist für jeden Tonie aus, bis du sie einschaltest
 
 ## Wie es funktioniert
@@ -113,6 +115,13 @@ Benenne sie in der tonies-App unterschiedlich und drücke „↻ Tonies abrufen�
 Tonies werden an ihrer festen ID erkannt, Plan und Einstellungen bleiben. Liegen im bisherigen Ordner schon Folgen, behält der Tonie
 diesen Ordner; ist er leer, wechselt er zum Ordner mit dem neuen Namen. Den Ordner kannst du jederzeit in den Einstellungen ändern.
 
+**Wie abonniere ich einen Podcast?**
+Tonie anklicken, unter „Podcasts“ die Feed-Adresse eintragen und „Abonnieren“ drücken. Die Adresse steht meist auf der Webseite
+des Podcasts unter „RSS“ oder „Abonnieren“. Beim Lachlabor ist es `https://feeds.br.de/lachlabor/feed.xml`.
+Schon erschienene Folgen werden nicht geladen, nur alles, was danach kommt. Gesucht wird alle 3 Stunden, sofort mit „Jetzt prüfen“.
+Eine neue Folge kommt beim nächsten Termin auf den Tonie, die geplante Folge rückt einen Tag nach hinten.
+Die Dateien liegen in `data/podcasts/` (etwa 25 MB je Folge) und werden nicht gelöscht.
+
 **Eine Folge ist als „defekt“ markiert.**
 Die Datei ist leer (z. B. abgebrochener Kopiervorgang) oder nicht lesbar. Neu kopieren – sie wird dann automatisch wieder eingeplant.
 
@@ -136,10 +145,11 @@ docker logs -f tonie-management                                      # Protokoll
 - Dein tonies-Passwort steht im Klartext in `.env` auf deinem Rechner. Diese Datei ist in `.gitignore` – **niemals einchecken**.
 - Die Weboberfläche hat **keine Anmeldung**. Nur im Heimnetz betreiben, **keine Portfreigabe** im Router einrichten.
   Für Zugriff von unterwegs ein VPN nutzen (z. B. das der FRITZ!Box, WireGuard oder Tailscale).
-- Tonie Management spricht nur mit der tonies-Cloud (über tonie-api). Es sendet keine Nutzungsdaten irgendwohin.
+- Tonie Management spricht nur mit der tonies-Cloud (über tonie-api) und mit den Podcast-Feeds, die du abonnierst. Es sendet keine Nutzungsdaten irgendwohin.
+- Feeds und Folgen dürfen nur auf öffentliche Adressen zeigen, auch nach Weiterleitungen. So kann ein Feed nicht auf Geräte in deinem Heimnetz zugreifen.
 - Der Hörspiel-Ordner wird nur lesend eingebunden; Tonie Management verändert oder löscht dort nichts.
 - Die Weboberfläche nimmt Änderungen nur von sich selbst an. Andere Webseiten, die du im selben Browser offen hast, können nichts umstellen.
-- Gespeichert wird nur `data/stand.json` (Pläne, Verlauf, zuletzt abgerufener Tonie-Inhalt) und `data/dauer.json` (Laufzeiten-Cache).
+- Gespeichert wird nur `data/stand.json` (Pläne, Verlauf, Abos, zuletzt abgerufener Tonie-Inhalt), `data/dauer.json` (Laufzeiten-Cache) und `data/podcasts/` (geladene Podcast-Folgen).
 
 ## Einstellungen (`.env`)
 
@@ -152,16 +162,20 @@ docker logs -f tonie-management                                      # Protokoll
 | `PORT` | `8095` | Port der Weboberfläche |
 | `TZ` | `Europe/Berlin` | Zeitzone |
 | `MAX_MINUTEN` | `89` | Längere Folgen werden übersprungen |
+| `PODCAST_STUNDEN` | `3` | So oft wird jeder abonnierte Feed gefragt |
+| `PODCAST_MIN_MINUTEN` | `5` | Kürzere Podcast-Beiträge werden übersprungen |
 
 ## Projektaufbau
 
 ```
-app/tonie_management.py   Dienst: Zeitplan, Upload, Weboberfläche (eine Datei, nur Standardbibliothek + 2 Pakete)
+app/tonie_management.py   Dienst: Zeitplan, Upload, Podcast-Abos, Weboberfläche (nur Standardbibliothek + 2 Pakete)
+app/podcasts.py           Feeds lesen, Adressen prüfen, Folgen herunterladen
 Dockerfile                Container auf Basis von python:3.12-slim
 docker-compose.yml        Start mit dem fertigen Abbild von GitHub, Ordner-Einbindung, Port
 docker-compose.dev.yml    Zum Entwickeln: baut aus dem lokalen Code
 install.sh                Einrichtung und Aktualisierung
 tests/test_web.py         Schnelltest der Weboberfläche, läuft bei jedem Push
+tests/test_podcasts.py    Podcast-Abos ohne Netz: Feed, Adressen, Laden und Vorziehen
 .github/workflows/        Tests und das Docker-Abbild (amd64 und arm64) auf ghcr.io
 .env.example              Vorlage für die Einstellungen
 THIRD_PARTY.md            Verwendete Bibliotheken und ihre Lizenzen
@@ -176,7 +190,7 @@ GitHub baut das Abbild, und jede Installation mit `:1` holt es sich beim nächst
 - **[tonie-api](https://github.com/Wilhelmsson177/tonie-api)** von Willi Meierhof (MIT) – ohne diese Bibliothek gäbe es dieses Projekt nicht
 - **[mutagen](https://github.com/quodlibet/mutagen)** (GPL-2.0-or-later) – liest die Laufzeit der Audiodateien
 - **[Python](https://www.python.org)** und das offizielle **[python](https://hub.docker.com/_/python)**-Docker-Image
-- Ähnliches Projekt mit anderem Schwerpunkt (Podcasts): [tonie-podcast-sync](https://pypi.org/project/tonie-podcast-sync/)
+- Ähnliches Projekt nur für Podcasts: [tonie-podcast-sync](https://pypi.org/project/tonie-podcast-sync/)
 
 Details zu Lizenzen: [THIRD_PARTY.md](THIRD_PARTY.md)
 
@@ -190,7 +204,8 @@ MIT – siehe [LICENSE](LICENSE). Nutzung auf eigene Gefahr.
 
 **Tonie Management** automatically puts the next audio-play episode onto your **Creative-Tonies** every evening,
 from one folder per Tonie, and gives you a small web UI to see what's currently on each Tonie, reorder the plan, skip
-episodes, pause, or upload right now. It runs as a Docker container (Raspberry Pi, NAS, home server).
+episodes, pause, or upload right now. It can also subscribe to podcast feeds: new episodes are downloaded and
+played next, ahead of the planned episode. It runs as a Docker container (Raspberry Pi, NAS, home server).
 
 Install: download `install.sh` into an empty folder and run `bash install.sh` (asks for your tonies account, the audio folder and a time). It pulls the ready-made image `ghcr.io/bestbirchwood/tonie-management:1` (amd64 and arm64). Update with `docker compose pull && docker compose up -d`.
 Then open `http://<host>:8095`, drop audio files into the folder named after a Tonie and switch on "Automatik".
