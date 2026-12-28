@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.15-slim
 LABEL org.opencontainers.image.source="https://github.com/bestbirchwood/tonie-management" \
       org.opencontainers.image.description="Bespielt Kreativ-Tonies abends automatisch mit der nächsten Hörspielfolge" \
       org.opencontainers.image.licenses="MIT"
