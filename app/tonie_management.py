@@ -11,6 +11,10 @@ Ordner (im Container /hoerspiele):
   - jeder Unterordner ist eine Folge; alle Audiodateien darin werden (sortiert) zu Kapiteln
   Alte Einrichtung (Folgen direkt in /hoerspiele) läuft unverändert weiter („Hauptordner“).
 
+Podcasts (im Container /data/podcasts, je Abo ein Unterordner):
+  Neue Folgen abonnierter Feeds werden automatisch geladen und beim nächsten Termin vor der geplanten
+  Folge aufgespielt. Danach laufen sie im normalen Plan mit. Die Logik für Feeds steht in podcasts.py.
+
   python3 tonie_management.py                -> Dienst + Weboberfläche
   python3 tonie_management.py --jetzt NAME   -> sofort die nächste Folge auf den Tonie NAME spielen
   python3 tonie_management.py --liste        -> Pläne anzeigen
@@ -19,6 +23,7 @@ Ordner (im Container /hoerspiele):
 """
 import copy
 import datetime as dt
+import hashlib
 import json
 import os
 import random
@@ -29,7 +34,9 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = "1.1.1"
+import podcasts
+
+VERSION = "1.2.0"
 MAX_BODY = 64 * 1024
 
 ROOT = os.environ.get("HOERSPIEL_DIR", "/hoerspiele")
@@ -45,6 +52,12 @@ CLOUD_ALLE_STUNDEN = 6
 LOCK = threading.RLock()
 RUN = {"busy": None, "msg": ""}                            # busy = ID des Tonies, der gerade bespielt wird
 CLOUD = {"fehler": None}
+PODCAST_DIR = os.environ.get("PODCAST_DIR", os.path.join(os.path.dirname(STATE) or ".", "podcasts"))
+PODCAST_STUNDEN = float(os.environ.get("PODCAST_STUNDEN", "3"))   # so oft wird jeder Feed gefragt
+MIN_MIN = float(os.environ.get("PODCAST_MIN_MINUTEN", "5"))         # kürzere Beiträge sind meist Ankündigungen
+MAX_ABOS = 10                                                       # je Tonie
+NEU_JE_PRUEFUNG = 5                                                 # mehr neue Folgen auf einmal: nur die neuesten
+PODCAST_RUN = set()                                                 # Abos, die gerade geprüft werden
 
 
 def log(msg):
@@ -79,7 +92,8 @@ def dauer(path):
     try:
         from mutagen import File
         m = File(path)
-        sec = float(m.info.length) if m and m.info else 0.0
+        # Nicht „if m“: eine Datei ohne Tags gilt sonst als leer und damit als defekt
+        sec = float(m.info.length) if m is not None and m.info else 0.0
     except Exception:  # noqa
         pass
     _dcache[key] = sec
@@ -138,6 +152,7 @@ def laden():
         s = {"version": 2, "tonies": {}}
         if alt.get("queue") or alt.get("verlauf"):
             s["alt"] = alt
+    s.setdefault("podcasts", {})
     for t in s["tonies"].values():
         if "auto" not in t:   # ältere Stände: automatisch zugeordnete Ordner erkennen, Automatik erst mal aus
             t["auto"] = t.get("ordner") not in (None, HAUPT) and t.get("ordner") == ordnername(t.get("name"))
@@ -157,13 +172,32 @@ def speichern(s):
 
 
 def folgen_fuer(s, tid):
+    """Folgen aus dem Ordner des Tonies plus die geladenen Folgen seiner Podcast-Abos."""
     t = s["tonies"][tid]
     if not t["ordner"]:
         return {}
     if t["ordner"] == HAUPT:  # Ordner anderer Tonies sind keine Folgen
         andere = {x["ordner"] for i, x in s["tonies"].items() if i != tid and x["ordner"] not in (None, HAUPT)}
-        return folgen(HAUPT, andere)
-    return folgen(t["ordner"])
+        fl = folgen(HAUPT, andere)
+    else:
+        fl = folgen(t["ordner"])
+    for name, dateien in podcast_folgen(s, tid).items():
+        fl.setdefault(name, dateien)
+    return fl
+
+
+def podcast_folgen(s, tid):
+    """{name: [datei]} aller geladenen Podcast-Folgen dieses Tonies."""
+    out = {}
+    for aid, a in s["podcasts"].items():
+        ordner = os.path.join(PODCAST_DIR, aid)
+        if a["tonie"] != tid or not os.path.isdir(ordner):
+            continue
+        for e in sorted(os.listdir(ordner), key=str.casefold):
+            p = os.path.join(ordner, e)
+            if not e.startswith((".", "_")) and e.lower().endswith(AUDIO) and os.path.isfile(p):
+                out[os.path.splitext(e)[0]] = [p]
+    return out
 
 
 def abgleichen(t, fl):
@@ -378,6 +412,129 @@ def aufspielen(tid, force=False):
         RUN.update(busy=None, msg="")
 
 
+# ---------------------------------------------------------------- Podcast-Abos
+def kennung(guid):
+    """Kurze Kennung einer Folge, damit der Stand klein bleibt."""
+    return hashlib.sha1(guid.encode("utf-8")).hexdigest()[:16]
+
+
+def abo_anlegen(tid, url):
+    """Feed prüfen und abonnieren. Bereits erschienene Folgen gelten als bekannt, geladen wird nur Neues."""
+    url = (url or "").strip()
+    if not url or len(url) > 500:
+        raise ValueError("Bitte die Adresse des Podcast-Feeds eintragen.")
+    aid = hashlib.sha1(f"{tid}|{url}".encode("utf-8")).hexdigest()[:10]
+    with LOCK:
+        s = laden()
+        t = s["tonies"].get(tid)
+        if not t:
+            raise ValueError("Unbekannter Tonie.")
+        if not t["ordner"]:
+            raise ValueError("Bitte diesem Tonie zuerst einen Ordner zuordnen.")
+        if aid in s["podcasts"]:
+            raise ValueError("Diesen Podcast hat der Tonie schon abonniert.")
+        if sum(1 for a in s["podcasts"].values() if a["tonie"] == tid) >= MAX_ABOS:
+            raise ValueError(f"Mehr als {MAX_ABOS} Podcasts je Tonie gehen nicht.")
+    titel, fl = podcasts.feed_lesen(podcasts.feed_laden(url))      # außerhalb der Sperre: kann dauern
+    if not fl:
+        raise ValueError("Der Feed enthält keine Folgen mit Audiodatei.")
+    with LOCK:
+        s = laden()
+        s["podcasts"][aid] = {"tonie": tid, "url": url, "titel": titel, "aktiv": True,
+                              "bekannt": [kennung(f["guid"]) for f in fl], "geprueft": time.time(),
+                              "fehler": None, "zuletzt": None, "seit": dt.date.today().isoformat()}
+        speichern(s)
+    log(f"Podcast „{titel}“ für „{t['name']}“ abonniert ({len(fl)} bisherige Folgen werden nicht geladen).")
+
+
+def neue_folgen_laden(aid, titel, neue):
+    """Lädt neue Folgen eines Abos. Gibt (geladene Namen, erledigte Kennungen) zurück."""
+    namen, erledigt = [], []
+    for f in neue[:-NEU_JE_PRUEFUNG]:                 # Flut neuer Folgen: ältere überspringen
+        erledigt.append(kennung(f["guid"]))
+    for f in neue[-NEU_JE_PRUEFUNG:]:
+        k = kennung(f["guid"])
+        if f["sek"] is not None and not MIN_MIN * 60 <= f["sek"] <= MAX_MIN * 60:
+            log(f"  Übersprungen (Länge passt nicht): {f['titel']}")
+            erledigt.append(k)
+            continue
+        ordner = os.path.join(PODCAST_DIR, aid)
+        os.makedirs(ordner, exist_ok=True)
+        ziel = os.path.join(ordner, podcasts.dateiname(titel, f))
+        if os.path.exists(ziel):                      # gleicher Titel am gleichen Tag
+            stamm, ext = os.path.splitext(ziel)
+            ziel = f"{stamm} {k[:6]}{ext}"
+        log(f"  Lade „{f['titel']}“ …")
+        podcasts.herunterladen(f, ziel)
+        if not MIN_MIN * 60 <= dauer(ziel) <= MAX_MIN * 60:
+            os.remove(ziel)                           # eigene, gerade geladene Datei
+            log(f"  Übersprungen (zu kurz, zu lang oder nicht lesbar): {f['titel']}")
+            erledigt.append(k)
+            continue
+        erledigt.append(k)
+        namen.append(os.path.splitext(os.path.basename(ziel))[0])
+    return namen, erledigt
+
+
+def podcast_pruefen(aid):
+    """Feed fragen, neue Folgen laden und im Plan des Tonies nach vorne holen."""
+    with LOCK:
+        s = laden()
+        a = s["podcasts"].get(aid)
+        if not a or aid in PODCAST_RUN:
+            return
+        PODCAST_RUN.add(aid)
+        url, bekannt, titel = a["url"], set(a["bekannt"]), a["titel"]
+    namen, erledigt, fehler = [], [], None
+    try:
+        titel, fl = podcasts.feed_lesen(podcasts.feed_laden(url))
+        neue = [f for f in fl if kennung(f["guid"]) not in bekannt]
+        if neue:
+            log(f"Podcast „{titel}“: {len(neue)} neue Folge(n).")
+            namen, erledigt = neue_folgen_laden(aid, titel, neue)
+    except Exception as e:  # noqa
+        fehler = str(e)[:300]
+        log(f"Podcast „{titel}“: {fehler}")
+    finally:
+        with LOCK:
+            s = laden()
+            a = s["podcasts"].get(aid)
+            if a:
+                a["bekannt"] += [k for k in erledigt if k not in a["bekannt"]]
+                a.update(titel=titel, geprueft=time.time(), fehler=fehler)
+                t = s["tonies"].get(a["tonie"])
+                if namen:
+                    a["zuletzt"] = namen[-1]
+                if t and namen:
+                    abgleichen(t, folgen_fuer(s, a["tonie"]))
+                    vorne = [n for n in namen if n in t["queue"]]     # älteste neue Folge zuerst
+                    t["queue"] = vorne + [n for n in t["queue"] if n not in vorne]
+                speichern(s)
+            PODCAST_RUN.discard(aid)
+
+
+def podcast_waechter():
+    while True:
+        try:
+            for aid, a in laden()["podcasts"].items():
+                if a["aktiv"] and time.time() - a.get("geprueft", 0) >= PODCAST_STUNDEN * 3600:
+                    podcast_pruefen(aid)
+        except Exception:  # noqa
+            traceback.print_exc()
+        time.sleep(60)
+
+
+def abo_aendern(aid, aktiv):
+    if not isinstance(aktiv, bool):
+        raise ValueError("Ungültiger Wert.")
+    with LOCK:
+        s = laden()
+        if aid not in s["podcasts"]:
+            raise ValueError("Unbekanntes Abo.")
+        s["podcasts"][aid]["aktiv"] = aktiv
+        speichern(s)
+
+
 def planer():
     log(f"Tonie Management läuft – Weboberfläche auf Port {PORT}.")
     naechster_versuch = {}
@@ -434,6 +591,13 @@ def zustand(tid=None):
                 nt = naechster_termin(t)
                 detail = {k: t[k] for k in ("name", "bild", "inhalt", "belegt_s", "frei_s", "abgerufen", "fehlt",
                                             "ordner", "aktiv", "uhrzeit", "modus", "pause_bis", "zuletzt", "datum")}
+                pf = podcast_folgen(s, i)
+                for r in p:
+                    r["podcast"] = r["name"] in pf
+                detail.update(podcasts=[{"id": aid, "titel": a["titel"], "url": a["url"], "aktiv": a["aktiv"],
+                                         "fehler": a["fehler"], "zuletzt": a["zuletzt"], "laeuft": aid in PODCAST_RUN,
+                                         "geprueft": time.strftime("%Y-%m-%d %H:%M", time.localtime(a["geprueft"]))}
+                                        for aid, a in s["podcasts"].items() if a["tonie"] == i])
                 detail.update(id=i, plan=p, verlauf=t["verlauf"][:15], naechster=nt.isoformat() if nt else None,
                               pfad=ANZEIGE if t["ordner"] == HAUPT else os.path.join(ANZEIGE, t["ordner"] or ordnername(t["name"])))
         speichern(s)
@@ -543,6 +707,16 @@ class Web(BaseHTTPRequestHandler):
                     if not t["ordner"]:
                         t["aktiv"] = False
                 aendern(tid, f)
+            elif p == "/api/podcast/neu":
+                abo_anlegen(tid, b.get("url"))
+            elif p == "/api/podcast/pruefen":
+                aid = b.get("abo")
+                if aid not in laden()["podcasts"]:
+                    raise ValueError("Unbekanntes Abo.")
+                threading.Thread(target=lambda: _sicher(podcast_pruefen, aid), daemon=True).start()
+                time.sleep(0.3)
+            elif p == "/api/podcast/aktiv":
+                abo_aendern(b.get("abo"), b.get("aktiv"))
             elif p == "/api/tonies":
                 cloud_abrufen()
             elif p == "/api/jetzt":
@@ -617,9 +791,12 @@ li.f.drag{opacity:.4}li.f.over{box-shadow:inset 0 3px 0 var(--accent)}
 .hist div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
 .hist div:first-child{border-top:0}
 .empty{color:var(--muted);padding:8px 0}
+.pod{display:grid;grid-template-columns:1fr auto;gap:8px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.pod:first-of-type{border-top:0}
+.feed{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.feed input{flex:1 1 280px;min-width:0}
 code{font-size:.9375em;background:var(--hover);padding:1px 6px;border-radius:4px;word-break:break-all}
 .form{display:grid;grid-template-columns:160px minmax(0,1fr);gap:12px 16px;align-items:center}.form>*{min-width:0}
-@media (max-width:560px){main{padding:24px 16px 64px}li.f{grid-template-columns:1fr}.acts{display:grid;grid-template-columns:1fr 1fr}.handle{display:none}
+@media (max-width:560px){main{padding:24px 16px 64px}li.f,.pod{grid-template-columns:1fr}.acts{display:grid;grid-template-columns:1fr 1fr}.handle{display:none}
   .form{grid-template-columns:1fr;gap:4px}.form>label:not(.check){margin-top:12px}}
 </style></head><body><main>
 <div class="head"><div><h1>Tonie Management</h1><p class="sub" id="sub"></p></div>
@@ -630,7 +807,7 @@ code{font-size:.9375em;background:var(--hover);padding:1px 6px;border-radius:4px
 </main>
 <script>
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let Z=null, T=null, dragName=null, DIRTY=null, SEL=decodeURIComponent(location.hash.slice(1))||null;
+let Z=null, T=null, dragName=null, DIRTY=null, FEED='', SEL=decodeURIComponent(location.hash.slice(1))||null;
 try{ SEL=SEL||localStorage.getItem('tonie'); }catch(e){}
 async function api(p,b){const r=await fetch(p,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tonie:SEL,...b})}:{});
   const j=await r.json().catch(()=>({})); if(!r.ok){alert(j.error||'Fehler');throw 0;} return j;}
@@ -696,11 +873,20 @@ function renderDetail(){
       <ol id="list">${t.plan.length?t.plan.map((r,i)=>`<li class="f ${r.aus||r.zu_lang||r.defekt?'off':''}" draggable="true" data-n="${esc(r.name)}">
        <div class="date ${r.termin===z.heute?'today':''}">${r.termin?tag(r.termin):(r.aus?'<b>Ausgesetzt</b>':r.zu_lang?'<b>Zu lang</b>':r.defekt?'<b>Defekt</b>':(t.aktiv?'<b>Pause</b>':'<b>Nicht geplant</b>'))}</div>
        <div><div class="nm">${esc(r.name)}</div>
-         <div class="muted">${r.minuten?r.minuten+' Minuten, ':''}${r.dateien} ${r.dateien===1?'Datei':'Kapitel'}${r.zu_lang?`<br><span class="warn">Länger als ${Math.round(z.max)} Minuten, wird übersprungen.</span>`:''}${r.defekt?'<br><span class="warn">Datei leer oder defekt. Bitte neu kopieren.</span>':''}</div></div>
+         <div class="muted">${r.podcast?'Podcast, ':''}${r.minuten?r.minuten+' Minuten, ':''}${r.dateien} ${r.dateien===1?'Datei':'Kapitel'}${r.zu_lang?`<br><span class="warn">Länger als ${Math.round(z.max)} Minuten, wird übersprungen.</span>`:''}${r.defekt?'<br><span class="warn">Datei leer oder defekt. Bitte neu kopieren.</span>':''}</div></div>
        <div class="acts"><span class="handle" aria-hidden="true" title="Zum Verschieben ziehen">⠿</span>
          <button data-a="up" ${i===0?'disabled':''} aria-label="„${esc(r.name)}“ nach oben">Hoch</button><button data-a="down" ${i===t.plan.length-1?'disabled':''} aria-label="„${esc(r.name)}“ nach unten">Runter</button>
          <button data-a="next">Als Nächstes</button><button data-a="aus">${r.aus?'Einplanen':'Aussetzen'}</button></div></li>`).join('')
        :`<p class="empty">Noch keine Folgen. Lege MP3-Dateien oder Ordner in <code>${esc(t.pfad)}</code>.</p>`}</ol></section>
+    <section><h2>Podcasts für „${esc(t.name)}“</h2>
+      <p class="muted">Neue Folgen werden automatisch geladen und beim nächsten Termin vor der geplanten Folge aufgespielt. Danach laufen sie im normalen Plan mit. Schon erschienene Folgen werden nicht geladen.</p>
+      ${t.podcasts.map(a=>`<div class="pod" data-abo="${esc(a.id)}"><div><div class="nm">${esc(a.titel)}</div>
+        <div class="muted">${a.laeuft?'Wird gerade geprüft':'Zuletzt geprüft: '+zeit(a.geprueft)}${a.zuletzt?`<br>Neueste geladene Folge: ${esc(a.zuletzt)}`:''}${a.fehler?`<br><span class="warn">${esc(a.fehler)}</span>`:''}</div></div>
+        <div class="acts"><label class="check"><input type="checkbox" data-pa ${a.aktiv?'checked':''}> Neue Folgen laden</label>
+        <button data-pp ${a.laeuft?'disabled':''}>Jetzt prüfen</button></div></div>`).join('')}
+      <label for="feed">Feed-Adresse (RSS)</label>
+      <div class="feed"><input type="url" id="feed" placeholder="https://beispiel.de/podcast/feed.xml" autocomplete="off"><button id="feedAdd">Abonnieren</button></div>
+      <p class="muted" style="margin:8px 0 0">Die Adresse steht meist auf der Webseite des Podcasts unter „RSS“ oder „Abonnieren“.</p></section>
     <section><h2>Einstellungen für „${esc(t.name)}“</h2>
       <div class="form">
         <span class="muted">Automatik</span><label class="check"><input type="checkbox" id="aktiv" ${t.aktiv?'checked':''}> Jeden Abend bespielen</label>
@@ -714,9 +900,10 @@ function renderDetail(){
   }
   h+=`<section><h2>Zuletzt aufgespielt</h2><div class="hist">${t.verlauf.length?t.verlauf.map(v=>`<div><span>${esc(v.name)}${v.ok?'':`<br><span class="warn">Fehlgeschlagen${v.fehler?': '+esc(v.fehler):''}</span>`}</span><span class="muted">${zeit(v.zeit)}</span></div>`).join(''):'<p class="empty">Noch nichts aufgespielt.</p>'}</div></section>`;
   const fokus=document.activeElement&&document.activeElement.id;
-  if(['uhrzeit','modus','ordner','pauseDate','ordnerNeu'].includes(fokus) || DIRTY===t.id) return;   // ungespeicherte Eingaben nicht überschreiben
+  if(['uhrzeit','modus','ordner','pauseDate','ordnerNeu','feed'].includes(fokus) || DIRTY===t.id) return;   // ungespeicherte Eingaben nicht überschreiben
   D.innerHTML=h;
   if($('#modus')) $('#modus').value=t.modus;
+  if($('#feed')){ $('#feed').value=FEED; $('#feed').oninput=e=>FEED=e.target.value; }
   D.oninput=D.onchange=e=>{ if(['uhrzeit','modus','ordner','aktiv','ordnerNeu'].includes(e.target.id)) DIRTY=T.id; };
   bind();
 }
@@ -740,6 +927,12 @@ function bind(){
   const on=(id,fn)=>{const e=$('#'+id); if(e) e.onclick=fn;};
   on('jetzt',()=>{ const nx=T.plan.find(r=>!r.aus&&!r.zu_lang&&!r.defekt); if(nx&&confirm(`„${nx.name}“ jetzt auf „${T.name}“ spielen? Was gerade drauf ist, wird ersetzt.`)) api('/api/jetzt',{}).then(render); });
   on('mischen',()=>api('/api/mischen',{}).then(render));
+  document.querySelectorAll('.pod').forEach(d=>{ const abo=d.dataset.abo;
+    d.querySelector('[data-pp]').onclick=()=>api('/api/podcast/pruefen',{abo}).then(render);
+    d.querySelector('[data-pa]').onchange=e=>api('/api/podcast/aktiv',{abo,aktiv:e.target.checked}).then(render); });
+  on('feedAdd',async()=>{ const u=$('#feed').value.trim(); if(!u) return alert('Bitte die Feed-Adresse eintragen.');
+    const b=$('#feedAdd'); b.disabled=true; b.textContent='Wird geprüft …';
+    try{ const z=await api('/api/podcast/neu',{url:u}); FEED=''; render(z); }catch(e){ b.disabled=false; b.textContent='Abonnieren'; } });
   on('anmachen',()=>{ if(confirm(`„${T.name}“ ab jetzt jeden Abend um ${T.uhrzeit} Uhr automatisch neu bespielen? Was gerade drauf ist, wird dabei ersetzt.`)) api('/api/einstellungen',{aktiv:true}).then(render); });
   on('pauseSet',()=>{ const d=$('#pauseDate').value; if(!d) return alert('Bitte ein Datum wählen.'); api('/api/pause',{bis:d}).then(render); });
   on('save',()=>{ const o=$('#ordner').value;
@@ -791,4 +984,5 @@ if __name__ == "__main__":
     else:
         log(f"Tonie Management {VERSION}")
         threading.Thread(target=planer, daemon=True).start()
+        threading.Thread(target=podcast_waechter, daemon=True).start()
         ThreadingHTTPServer(("0.0.0.0", PORT), Web).serve_forever()
