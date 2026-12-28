@@ -29,4 +29,4 @@ Bitte keine öffentlichen Issues für Sicherheitsprobleme. Melde sie über „Re
 ## Bekannte Grenzen
 
 - Kein HTTPS im Heimnetz
-- Kein automatischer Scan der Abhängigkeiten (`tonie-api`, `mutagen`)
+- Dependabot meldet Lücken und schlägt wöchentlich Updates vor. `tonie-api` ist eine inoffizielle Bibliothek und wird selten aktualisiert.
