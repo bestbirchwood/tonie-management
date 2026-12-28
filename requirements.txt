@@ -1,2 +1,2 @@
 tonie-api==0.1.2
-mutagen>=1.47
+mutagen>=1.48.1
